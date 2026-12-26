@@ -1,0 +1,56 @@
+name: Build Offline Android APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Generate Android scaffold
+        run: flutter create --platforms=android --org com.personal --project-name philology_trainer .
+
+      - name: Strip INTERNET permission completely
+        run: |
+          python3 -c '
+          p = "android/app/src/main/AndroidManifest.xml"
+          with open(p, "r", encoding="utf-8") as f:
+              s = f.read()
+          if "xmlns:tools=" not in s:
+              s = s.replace("<manifest", "<manifest xmlns:tools=\"http://schemas.android.com/tools\"", 1)
+          if "tools:node=\"remove\"" not in s:
+              s = s.replace("<application", "<uses-permission android:name=\"android.permission.INTERNET\" tools:node=\"remove\"/>\n    <application", 1)
+          with open(p, "w", encoding="utf-8") as f:
+              f.write(s)
+          '
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Build release APK
+        run: flutter build apk --release
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: philology-trainer-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 7
